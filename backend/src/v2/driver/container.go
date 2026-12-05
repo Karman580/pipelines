@@ -480,6 +480,7 @@ func Container(ctx context.Context, opts common.Options, clientManager client_ma
 	if driverErr != nil {
 		return execution, driverErr
 	}
+	substituteTaskIDPlaceholder(inputs.Parameters, executorInput, createdTask.GetTaskId())
 	createdTask, driverErr = updateTaskAttemptLocalFieldsAfterCreate(ctx, clientManager.KFPAPIClient(), createdTask, attemptLocalFields)
 	if driverErr != nil {
 		return execution, driverErr

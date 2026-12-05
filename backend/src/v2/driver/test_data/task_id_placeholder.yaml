@@ -1,0 +1,186 @@
+# PIPELINE DEFINITION
+# Name: task-id-placeholder
+components:
+  comp-echo:
+    executorLabel: exec-echo
+    inputDefinitions:
+      parameters:
+        task_id:
+          parameterType: STRING
+        task_name:
+          parameterType: STRING
+  comp-echo-2:
+    executorLabel: exec-echo-2
+    inputDefinitions:
+      parameters:
+        task_id:
+          parameterType: STRING
+        task_name:
+          parameterType: STRING
+  comp-echo-3:
+    executorLabel: exec-echo-3
+    inputDefinitions:
+      parameters:
+        task_id:
+          parameterType: STRING
+        task_name:
+          parameterType: STRING
+  comp-inner:
+    dag:
+      tasks:
+        echo:
+          cachingOptions:
+            enableCache: true
+          componentRef:
+            name: comp-echo-3
+          inputs:
+            parameters:
+              task_id:
+                componentInputParameter: task_id
+              task_name:
+                runtimeValue:
+                  constant: '{{$.pipeline_task_name}}'
+          taskInfo:
+            name: echo
+    inputDefinitions:
+      parameters:
+        task_id:
+          parameterType: STRING
+deploymentSpec:
+  executors:
+    exec-echo:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - echo
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.17.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef echo(task_name: str, task_id: str):\n    print(task_name, task_id)\n\
+          \n"
+        image: python:3.11
+    exec-echo-2:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - echo
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.17.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef echo(task_name: str, task_id: str):\n    print(task_name, task_id)\n\
+          \n"
+        image: python:3.11
+    exec-echo-3:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - echo
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.17.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef echo(task_name: str, task_id: str):\n    print(task_name, task_id)\n\
+          \n"
+        image: python:3.11
+pipelineInfo:
+  name: task-id-placeholder
+root:
+  dag:
+    tasks:
+      echo:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-echo
+        inputs:
+          parameters:
+            task_id:
+              runtimeValue:
+                constant: '{{$.pipeline_task_uuid}}'
+            task_name:
+              runtimeValue:
+                constant: '{{$.pipeline_task_name}}'
+        taskInfo:
+          name: echo
+      echo-2:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-echo-2
+        inputs:
+          parameters:
+            task_id:
+              runtimeValue:
+                constant: '{{$.pipeline_task_uuid}}'
+            task_name:
+              runtimeValue:
+                constant: '{{$.pipeline_task_name}}'
+        taskInfo:
+          name: echo-2
+      inner:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-inner
+        inputs:
+          parameters:
+            task_id:
+              runtimeValue:
+                constant: '{{$.pipeline_task_uuid}}'
+        taskInfo:
+          name: inner
+schemaVersion: 2.1.0
+sdkVersion: kfp-2.17.0

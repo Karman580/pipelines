@@ -330,6 +330,7 @@ func DAG(ctx context.Context, opts common.Options, clientManager client_manager.
 	taskCreated = true
 	taskToCreate = createdTask
 	execution.TaskID = createdTask.TaskId
+	substituteTaskIDPlaceholder(inputs.Parameters, executorInput, createdTask.GetTaskId())
 	createdTask, err = updateTaskAttemptLocalFieldsAfterCreate(ctx, clientManager.KFPAPIClient(), createdTask, attemptLocalFields)
 	if err != nil {
 		return execution, err

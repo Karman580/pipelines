@@ -466,6 +466,30 @@ func updateTaskAttemptLocalFieldsAfterCreate(
 	return updatedTask, nil
 }
 
+// substituteTaskIDPlaceholder sets every input given as
+// dsl.PIPELINE_TASK_ID_PLACEHOLDER to taskID, the ID of the task that was just
+// created. Inputs are resolved before the task exists, so until this runs the
+// resolver has filled in the parent DAG's task ID. The cache fingerprint is
+// computed from that earlier value, which keeps cache behaviour unchanged.
+// The parameters' IOParameters are the ones recorded on the task, so the
+// caller must update the task afterwards for the change to be stored.
+func substituteTaskIDPlaceholder(
+	parameters []resolver.ParameterMetadata,
+	executorInput *pipelinespec.ExecutorInput,
+	taskID string,
+) {
+	for _, pm := range parameters {
+		if pm.InputParameterSpec.GetRuntimeValue().GetConstant().GetStringValue() != "{{$.pipeline_task_uuid}}" {
+			continue
+		}
+		value := structpb.NewStringValue(taskID)
+		pm.ParameterIO.Value = value
+		if values := executorInput.GetInputs().GetParameterValues(); values != nil {
+			values[pm.Key] = value
+		}
+	}
+}
+
 // handleInputTaskArtifactsCreation creates a new ArtifactTask for each input artifact.
 // The artifactsTasks are created as input artifacts. This allows KFP backend to
 // list input artifacts for this task. Parameters do not require this additional overhead
