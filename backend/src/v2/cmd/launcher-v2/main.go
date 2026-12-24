@@ -28,6 +28,8 @@ import (
 	"github.com/kubeflow/pipelines/backend/src/common/util"
 	"github.com/kubeflow/pipelines/backend/src/v2/client_manager"
 	"github.com/kubeflow/pipelines/backend/src/v2/component"
+	"github.com/kubeflow/pipelines/backend/src/v2/driver/common"
+	"github.com/kubeflow/pipelines/backend/src/v2/driver/resolver"
 	"github.com/spf13/viper"
 	"google.golang.org/protobuf/encoding/protojson"
 )
@@ -252,6 +254,17 @@ func run() error {
 			return fmt.Errorf("failed to unmarshal importer spec: %w", err)
 		}
 		launcherV2Opts.ImporterSpec = importerSpec
+		launcherV2Opts.ResolveImporterSpec = resolver.ImporterSpecResolver(common.Options{
+			PipelineName:   *pipelineName,
+			Run:            pipelineRun,
+			Component:      componentSpec,
+			ParentTask:     parentTask,
+			ScopePath:      scopePath,
+			IterationIndex: *iterationIndex,
+			Namespace:      namespace,
+			Task:           taskSpec,
+			TaskName:       *taskName,
+		})
 		importerLauncher, err := component.NewImporterLauncher(
 			launcherV2Opts,
 			clientManager,

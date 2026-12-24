@@ -220,10 +220,24 @@ func ParsePipelineParam(s string) (bool, bool, string) {
 // ReplacePipelineChannels replaces every pipeline channel placeholder embedded in s with the
 // text returned by resolve. Other input parameter placeholders are left unchanged.
 func ReplacePipelineChannels(s string, resolve func(paramName string) (string, error)) (string, error) {
+	return replaceInputParameters(s, isPipelineChannel, resolve)
+}
+
+// ReplaceInputParameters replaces every input parameter placeholder embedded in s with the
+// text returned by resolve.
+func ReplaceInputParameters(s string, resolve func(paramName string) (string, error)) (string, error) {
+	return replaceInputParameters(s, func(string) bool { return true }, resolve)
+}
+
+func replaceInputParameters(
+	s string,
+	shouldReplace func(paramName string) bool,
+	resolve func(paramName string) (string, error),
+) (string, error) {
 	var resolveErr error
 	replaced := paramPattern.ReplaceAllStringFunc(s, func(placeholder string) string {
 		paramName := paramPattern.FindStringSubmatch(placeholder)[1]
-		if resolveErr != nil || !isPipelineChannel(paramName) {
+		if resolveErr != nil || !shouldReplace(paramName) {
 			return placeholder
 		}
 		text, err := resolve(paramName)

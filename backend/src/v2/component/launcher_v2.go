@@ -80,6 +80,11 @@ type LauncherV2Options struct {
 	// globally registered plugin dispatcher. Tests inject a recorder here to
 	// assert the driver→launcher OnTaskEnd ownership handoff.
 	PluginDispatcher plugins.TaskPluginDispatcher
+	// ResolveImporterSpec returns the importer spec with its runtime inputs
+	// resolved. It is injected because the driver's resolver imports this
+	// package. Execute calls it after creating the importer task, so that a
+	// resolution failure is recorded on the task.
+	ResolveImporterSpec func(context.Context, *pipelinespec.PipelineDeploymentConfig_ImporterSpec) (*pipelinespec.PipelineDeploymentConfig_ImporterSpec, error)
 	// Set to true if apiserver is serving over TLS
 	MLPipelineTLSEnabled bool
 	MLPipelineServerAddress,

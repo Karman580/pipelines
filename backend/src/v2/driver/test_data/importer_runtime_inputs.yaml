@@ -1,0 +1,268 @@
+# PIPELINE DEFINITION
+# Name: importer-runtime-inputs
+# Inputs:
+#    count: int [Default: 1.0]
+#    tag: str [Default: 'v1']
+components:
+  comp-consume:
+    executorLabel: exec-consume
+    inputDefinitions:
+      artifacts:
+        dataset:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+  comp-for-loop-2:
+    dag:
+      tasks:
+        importer-3:
+          cachingOptions:
+            enableCache: true
+          componentRef:
+            name: comp-importer-3
+          inputs:
+            parameters:
+              metadata:
+                componentInputParameter: pipelinechannel--tag
+              uri:
+                componentInputParameter: pipelinechannel--loop-item-param-1
+                parameterExpressionSelector: parseJson(string_value)["uri"]
+          taskInfo:
+            name: importer-3
+    inputDefinitions:
+      parameters:
+        pipelinechannel--loop-item-param-1:
+          parameterType: STRUCT
+        pipelinechannel--tag:
+          parameterType: STRING
+  comp-importer:
+    executorLabel: exec-importer
+    inputDefinitions:
+      parameters:
+        metadata:
+          parameterType: STRING
+        metadata-2:
+          parameterType: STRING
+        metadata-3:
+          parameterType: NUMBER_INTEGER
+        uri:
+          parameterType: STRING
+    outputDefinitions:
+      artifacts:
+        artifact:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+  comp-importer-2:
+    executorLabel: exec-importer-2
+    inputDefinitions:
+      parameters:
+        uri:
+          parameterType: STRING
+    outputDefinitions:
+      artifacts:
+        artifact:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+  comp-importer-3:
+    executorLabel: exec-importer-3
+    inputDefinitions:
+      parameters:
+        metadata:
+          parameterType: STRING
+        uri:
+          parameterType: STRING
+    outputDefinitions:
+      artifacts:
+        artifact:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+  comp-make-uri:
+    executorLabel: exec-make-uri
+    outputDefinitions:
+      parameters:
+        Output:
+          parameterType: STRING
+deploymentSpec:
+  executors:
+    exec-consume:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - consume
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.18.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef consume(dataset: Input[Dataset]):\n    print(dataset.uri, dataset.metadata)\n\
+          \n"
+        image: python:3.11
+    exec-importer:
+      importer:
+        artifactUri:
+          constant: gs://bucket/data.csv
+        metadata:
+          count: '{{$.inputs.parameters[''metadata-3'']}}'
+          nested:
+            list:
+            - '{{$.inputs.parameters[''metadata'']}}'
+            - fixed
+          source: '{{$.inputs.parameters[''metadata-2'']}}'
+          tag: '{{$.inputs.parameters[''metadata'']}}'
+          text: pre-{{$.inputs.parameters['metadata']}}-{{$.inputs.parameters['metadata-3']}}
+          '{{$.inputs.parameters[''metadata'']}}': key
+        typeSchema:
+          schemaTitle: system.Dataset
+          schemaVersion: 0.0.1
+    exec-importer-2:
+      importer:
+        artifactUri:
+          runtimeParameter: uri
+        typeSchema:
+          schemaTitle: system.Dataset
+          schemaVersion: 0.0.1
+    exec-importer-3:
+      importer:
+        artifactUri:
+          runtimeParameter: uri
+        metadata:
+          tag: '{{$.inputs.parameters[''metadata'']}}'
+        typeSchema:
+          schemaTitle: system.Dataset
+          schemaVersion: 0.0.1
+    exec-make-uri:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - make_uri
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.18.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef make_uri() -> str:\n    return 'gs://bucket/other.csv'\n\n"
+        image: python:3.11
+pipelineInfo:
+  name: importer-runtime-inputs
+root:
+  dag:
+    tasks:
+      consume:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-consume
+        dependentTasks:
+        - importer
+        inputs:
+          artifacts:
+            dataset:
+              taskOutputArtifact:
+                outputArtifactKey: artifact
+                producerTask: importer
+        taskInfo:
+          name: consume
+      for-loop-2:
+        componentRef:
+          name: comp-for-loop-2
+        inputs:
+          parameters:
+            pipelinechannel--tag:
+              componentInputParameter: tag
+        parameterIterator:
+          itemInput: pipelinechannel--loop-item-param-1
+          items:
+            raw: '[{"uri": "gs://bucket/a.csv"}, {"uri": "gs://bucket/b.csv"}]'
+        taskInfo:
+          name: for-loop-2
+      importer:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-importer
+        dependentTasks:
+        - make-uri
+        inputs:
+          parameters:
+            metadata:
+              componentInputParameter: tag
+            metadata-2:
+              taskOutputParameter:
+                outputParameterKey: Output
+                producerTask: make-uri
+            metadata-3:
+              componentInputParameter: count
+            uri:
+              runtimeValue:
+                constant: gs://bucket/data.csv
+        taskInfo:
+          name: importer
+      importer-2:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-importer-2
+        dependentTasks:
+        - make-uri
+        inputs:
+          parameters:
+            uri:
+              taskOutputParameter:
+                outputParameterKey: Output
+                producerTask: make-uri
+        taskInfo:
+          name: importer-2
+      make-uri:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-make-uri
+        taskInfo:
+          name: make-uri
+  inputDefinitions:
+    parameters:
+      count:
+        defaultValue: 1.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+      tag:
+        defaultValue: v1
+        isOptional: true
+        parameterType: STRING
+schemaVersion: 2.1.0
+sdkVersion: kfp-2.18.0

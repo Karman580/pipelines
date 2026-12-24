@@ -202,6 +202,14 @@ func (l *ImportLauncher) Execute(ctx context.Context) (executionErr error) {
 		createdTask.Outputs.Artifacts = make([]*apiV2.PipelineTask_InputOutputs_IOArtifact, 0)
 	}
 
+	if l.opts.ResolveImporterSpec != nil {
+		importerSpec, resolveErr := l.opts.ResolveImporterSpec(ctx, l.opts.ImporterSpec)
+		if resolveErr != nil {
+			return fmt.Errorf("failed to resolve importer inputs: %w", resolveErr)
+		}
+		l.opts.ImporterSpec = importerSpec
+	}
+
 	// Handle artifact creation and links to Importer Task
 	artifactToImport, executionErr := l.ImportSpecToArtifact()
 	if executionErr != nil {
@@ -296,11 +304,6 @@ func (l *ImportLauncher) ImportSpecToArtifact() (artifact *apiV2.Artifact, err e
 	if err != nil {
 		return nil, fmt.Errorf("failed to get schemaType from importer spec: %w", err)
 	}
-	// Resolve artifact URI. Can be one of two sources:
-	// 1) Constant
-	// 2) Runtime Parameter
-	// TODO(Humair): The logic here is very similar to how InputParameters are resolved in the driver's resolver package.
-	// We should consolidate this logic.
 	var artifactUri string
 	switch {
 	case importerSpec.GetArtifactUri().GetConstant() != nil:
@@ -310,35 +313,7 @@ func (l *ImportLauncher) ImportSpecToArtifact() (artifact *apiV2.Artifact, err e
 			return nil, fmt.Errorf("empty Artifact URI constant value")
 		}
 	case importerSpec.GetArtifactUri().GetRuntimeParameter() != "":
-		paramName := importerSpec.GetArtifactUri().GetRuntimeParameter()
-		taskInput, ok := l.opts.TaskSpec.GetInputs().GetParameters()[paramName]
-		if !ok {
-			return nil, fmt.Errorf("cannot find parameter %s in task input to fetch artifact uri", paramName)
-		}
-		componentInput := taskInput.GetComponentInputParameter()
-		var ioParam *apiV2.PipelineTask_InputOutputs_IOParameter
-		for _, inputParam := range l.opts.ParentTask.GetInputs().GetParameters() {
-			if inputParam.ParameterKey == componentInput {
-				// Loop parents can carry multiple values for the same logical input
-				// key, one per producing iteration, so importer runtime parameters
-				// must select the value from the current iteration.
-				if l.opts.IterationIndex != nil {
-					if inputParam.GetProducer() == nil || inputParam.GetProducer().Iteration == nil ||
-						*inputParam.GetProducer().Iteration != *l.opts.IterationIndex {
-						continue
-					}
-				}
-				ioParam = inputParam
-				break
-			}
-		}
-		if ioParam == nil {
-			return nil, fmt.Errorf("cannot find parameter %s in parent task input to fetch artifact uri", componentInput)
-		}
-		artifactUri = ioParam.GetValue().GetStringValue()
-		if artifactUri == "" {
-			return nil, fmt.Errorf("empty artifact URI runtime value for parameter %s", paramName)
-		}
+		return nil, fmt.Errorf("artifact uri input %q was not resolved", importerSpec.GetArtifactUri().GetRuntimeParameter())
 	default:
 		return nil, fmt.Errorf("artifact uri not provided")
 	}
