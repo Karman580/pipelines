@@ -2052,6 +2052,11 @@ func getPlaceholders(executorInput *pipelinespec.ExecutorInput) (placeholders ma
 		key := fmt.Sprintf(`{{$.inputs.artifacts['%s'].uri}}`, name)
 		placeholders[key] = inputArtifact.Uri
 
+		// Metadata does not depend on the local path, so add it before the branches below that skip path resolution.
+		if err := addArtifactMetadataPlaceholders(placeholders, "inputs", name, inputArtifact); err != nil {
+			return nil, err
+		}
+
 		// If the artifact is marked as already in the workspace, map to the workspace path
 		// with the same shape as LocalPathForURI, but rebased under the workspace mount.
 		if inputArtifact.GetMetadata() != nil {
@@ -2084,6 +2089,9 @@ func getPlaceholders(executorInput *pipelinespec.ExecutorInput) (placeholders ma
 		}
 		outputArtifact := artifactList.Artifacts[0]
 		placeholders[fmt.Sprintf(`{{$.outputs.artifacts['%s'].uri}}`, name)] = outputArtifact.Uri
+		if err := addArtifactMetadataPlaceholders(placeholders, "outputs", name, outputArtifact); err != nil {
+			return nil, err
+		}
 
 		localPath, err := retrieveArtifactPath(outputArtifact)
 		if err != nil {
@@ -2126,6 +2134,36 @@ func getPlaceholders(executorInput *pipelinespec.ExecutorInput) (placeholders ma
 	}
 
 	return placeholders, nil
+}
+
+// addArtifactMetadataPlaceholders adds placeholders for an artifact's whole metadata and for each of its
+// top-level fields. Like the SDK local runner, string fields resolve to their raw text and everything else to JSON.
+// direction is "inputs" or "outputs".
+func addArtifactMetadataPlaceholders(placeholders map[string]string, direction, name string, artifact *pipelinespec.RuntimeArtifact) error {
+	prefix := fmt.Sprintf(`{{$.%s.artifacts['%s'].metadata`, direction, name)
+	metadata := artifact.GetMetadata()
+	if metadata == nil {
+		metadata = &structpb.Struct{}
+	}
+	metadataJSON, err := json.Marshal(metadata)
+	if err != nil {
+		return fmt.Errorf("failed to JSON-marshal metadata of %s artifact %q: %w", direction, name, err)
+	}
+	placeholders[prefix+"}}"] = string(metadataJSON)
+
+	for field, value := range metadata.GetFields() {
+		key := fmt.Sprintf(`%s['%s']}}`, prefix, field)
+		if text, ok := value.GetKind().(*structpb.Value_StringValue); ok {
+			placeholders[key] = text.StringValue
+			continue
+		}
+		valueJSON, err := json.Marshal(value)
+		if err != nil {
+			return fmt.Errorf("failed to JSON-marshal metadata field %q of %s artifact %q: %w", field, direction, name, err)
+		}
+		placeholders[key] = string(valueJSON)
+	}
+	return nil
 }
 
 func getArtifactSchemaType(schema *pipelinespec.ArtifactTypeSchema) (string, error) {

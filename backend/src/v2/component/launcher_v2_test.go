@@ -1352,6 +1352,71 @@ func Test_compileCmdAndArgs_CollectedArtifacts(t *testing.T) {
 	}
 }
 
+func Test_compileCmdAndArgs_ArtifactMetadata(t *testing.T) {
+	metadata, err := structpb.NewStruct(map[string]interface{}{
+		"rows":    42,
+		"split":   "train",
+		"shuffle": true,
+		"labels":  []interface{}{"a", "b"},
+		"stats":   map[string]interface{}{"mean": 0.5},
+	})
+	require.NoError(t, err)
+	workspaceMetadata, err := structpb.NewStruct(map[string]interface{}{"rows": 7, "_kfp_workspace": true})
+	require.NoError(t, err)
+
+	artifacts := func(uri string, metadata *structpb.Struct) *pipelinespec.ArtifactList {
+		return &pipelinespec.ArtifactList{Artifacts: []*pipelinespec.RuntimeArtifact{{Uri: uri, Metadata: metadata}}}
+	}
+	executorInput := &pipelinespec.ExecutorInput{
+		Inputs: &pipelinespec.ExecutorInput_Inputs{Artifacts: map[string]*pipelinespec.ArtifactList{
+			"data":             artifacts("s3://bucket/data", metadata),
+			"workspace_data":   artifacts("s3://bucket/workspace-data", workspaceMetadata),
+			"unrecognized_uri": artifacts("https://example.com/data", metadata),
+			"no_metadata":      artifacts("s3://bucket/no-metadata", nil),
+		}},
+		Outputs: &pipelinespec.ExecutorInput_Outputs{Artifacts: map[string]*pipelinespec.ArtifactList{
+			"model":       artifacts("s3://bucket/model", metadata),
+			"empty_model": artifacts("s3://bucket/empty-model", nil),
+		}},
+	}
+
+	for _, tc := range []struct {
+		name, placeholder, expected string
+	}{
+		{"string field", `{{$.inputs.artifacts['data'].metadata['split']}}`, "train"},
+		{"number field", `{{$.inputs.artifacts['data'].metadata['rows']}}`, "42"},
+		{"bool field", `{{$.inputs.artifacts['data'].metadata['shuffle']}}`, "true"},
+		{"list field", `{{$.inputs.artifacts['data'].metadata['labels']}}`, `["a","b"]`},
+		{"struct field", `{{$.inputs.artifacts['data'].metadata['stats']}}`, `{"mean":0.5}`},
+		{"embedded in text", `--rows={{$.inputs.artifacts['data'].metadata['rows']}}`, "--rows=42"},
+		{"workspace artifact", `{{$.inputs.artifacts['workspace_data'].metadata['rows']}}`, "7"},
+		{"unrecognized URI", `{{$.inputs.artifacts['unrecognized_uri'].metadata['split']}}`, "train"},
+		{"input without metadata", `{{$.inputs.artifacts['no_metadata'].metadata}}`, "{}"},
+		{"output field", `{{$.outputs.artifacts['model'].metadata['split']}}`, "train"},
+		{"output without metadata", `{{$.outputs.artifacts['empty_model'].metadata}}`, "{}"},
+		{"uri still resolves", `{{$.inputs.artifacts['data'].uri}}`, "s3://bucket/data"},
+		{"path still resolves", `{{$.inputs.artifacts['data'].path}}`, "/s3/bucket/data"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd, args, err := compileCmdAndArgs(executorInput, tc.placeholder, []string{tc.placeholder})
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, cmd)
+			assert.Equal(t, []string{tc.expected}, args)
+		})
+	}
+
+	for _, placeholder := range []string{
+		`{{$.inputs.artifacts['data'].metadata}}`,
+		`{{$.outputs.artifacts['model'].metadata}}`,
+	} {
+		t.Run("whole metadata "+placeholder, func(t *testing.T) {
+			_, args, err := compileCmdAndArgs(executorInput, "echo", []string{placeholder})
+			require.NoError(t, err)
+			assert.JSONEq(t, `{"rows":42,"split":"train","shuffle":true,"labels":["a","b"],"stats":{"mean":0.5}}`, args[0])
+		})
+	}
+}
+
 // Tests executeV2 flow including parameter collection, artifact uploads, and task updates
 func Test_executeV2(t *testing.T) {
 	// Create component spec with input/output parameters and artifacts
